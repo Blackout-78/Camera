@@ -45,6 +45,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -141,7 +142,7 @@ private val AWB = listOf(
 
 @SuppressLint("MissingPermission")
 @Composable
-fun CameraScreen(onSettings: () -> Unit) {
+fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -641,7 +642,7 @@ fun CameraScreen(onSettings: () -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 45.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                LastShot(lastUri, lastVideo)
+                LastShot(lastUri, lastVideo, onRedact)
                 ShutterButton(video = mode == Mode.Video, rec = recording != null, enabled = mode != Mode.QR) { shutter() }
                 if (Prefs.front && recording == null) {
                     Box(Modifier.size(48.dp).clip(CircleShape).background(C.Glass).clickable { front = !front }, contentAlignment = Alignment.Center) {
@@ -702,14 +703,16 @@ private fun ShutterButton(video: Boolean, rec: Boolean, enabled: Boolean, onClic
 }
 
 @Composable
-private fun LastShot(uri: Uri?, video: Boolean) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun LastShot(uri: Uri?, video: Boolean, onRedact: (Uri) -> Unit) {
     val context = LocalContext.current
     val thumb by produceState<Bitmap?>(null, uri) {
         value = uri?.let { u -> withContext(Dispatchers.IO) { runCatching { context.contentResolver.loadThumbnail(u, Size(160, 160), null) }.getOrNull() } }
     }
     Box(
         Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).border(2.dp, Color.White, RoundedCornerShape(10.dp)).background(C.Card)
-            .clickable(enabled = uri != null) { if (uri != null) openShot(context, uri, video) },
+            .combinedClickable(enabled = uri != null, onClick = { if (uri != null) openShot(context, uri, video) },
+                onLongClick = { if (uri != null && !video) onRedact(uri) }),
     ) {
         thumb?.let { Image(it.asImageBitmap(), "Open last shot", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     }

@@ -40,6 +40,7 @@ import com.blackout.camera.settings.AppIcon
 import com.blackout.camera.ui.C
 import com.blackout.camera.ui.CameraScreen
 import com.blackout.camera.ui.CameraTheme
+import com.blackout.camera.ui.RedactScreen
 import com.blackout.camera.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
@@ -54,7 +55,11 @@ class MainActivity : ComponentActivity() {
             CameraTheme {
                 PermissionGate {
                     var settings by rememberSaveable { mutableStateOf(false) }
-                    if (settings) SettingsScreen { settings = false } else CameraScreen { settings = true }
+                    var redact by rememberSaveable { mutableStateOf<Uri?>(null) }
+                    val shot = redact
+                    if (shot != null) RedactScreen(shot) { redact = null }
+                    else if (settings) SettingsScreen { settings = false }
+                    else CameraScreen(onRedact = { redact = it }) { settings = true }
                 }
             }
         }

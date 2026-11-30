@@ -21,6 +21,7 @@ These are design previews. The finished app follows this look.
 - **New photos carry no phone details** (maker, model, serial numbers, software) and **no location** unless you turn it on
 - Optional **No date either** level with random file names
 - **Front camera** opens only while on screen, and can be turned off entirely
+- **Redact**: press and hold the last-shot thumbnail, draw black bars over private details, and save. The bars are burned into the pixels and replace the original (asks first)
 - App icon in 4 styles with a color wheel
 
 ## Download
