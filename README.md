@@ -1,5 +1,7 @@
 # Camera
 
+![Camera mockup](https://raw.githubusercontent.com/Blackout-78/Camera/main/docs/mockups/android.png)
+
 A private camera for Android. Fully offline: no internet permission, nothing collected, no background camera.
 
 ## Screens
