@@ -79,8 +79,5 @@ dependencies {
     implementation("androidx.camera:camera-view:$camerax")
     implementation("androidx.camera:camera-extensions:$camerax")
 
-    // QR codes, read fully offline.
-    implementation("com.google.zxing:core:3.5.3")
-
     testImplementation("junit:junit:4.13.2")
 }
