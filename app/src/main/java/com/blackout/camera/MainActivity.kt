@@ -72,9 +72,11 @@ private fun PermissionGate(content: @Composable () -> Unit) {
     fun has() = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     var granted by remember { mutableStateOf(has()) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted = has() }
+    // Ask only when the camera itself isn't allowed yet. Asking for the microphone on every open
+    // briefly pauses the app, which closes and reopens the camera and slows the start.
+    // The microphone is asked for when you switch to Video.
     LaunchedEffect(Unit) {
-        if (!has() || context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-            launcher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+        if (!has()) launcher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
     }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         if (!granted && has()) granted = true

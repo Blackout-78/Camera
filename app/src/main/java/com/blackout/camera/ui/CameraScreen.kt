@@ -172,6 +172,20 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var lastUri by remember { mutableStateOf<Uri?>(null) }
     var lastVideo by remember { mutableStateOf(false) }
+    // Video sound: ask for the microphone the first time you switch to Video (once per open).
+    val askMic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    var micAsked by remember { mutableStateOf(false) }
+    LaunchedEffect(mode) {
+        if (mode == Mode.Video && !micAsked && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            micAsked = true
+            askMic.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    // Show your last saved picture in the square right away, not only after you take a new one.
+    LaunchedEffect(Unit) {
+        val saved = withContext(Dispatchers.IO) { com.blackout.camera.data.LastShot.newestSaved(context) }
+        if (lastUri == null && saved != null) { lastUri = Uri.parse(saved.uri); lastVideo = saved.video }
+    }
     var status by remember { mutableStateOf<Pair<String, Boolean>?>(null) } // text, good
     var qrText by remember { mutableStateOf<String?>(null) }
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -325,11 +339,8 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
         (it.lower * (hi / it.lower).pow(shutF.toDouble())).roundToLong()
     } ?: 0L
     // Night vision exposure ladder (each frame gathers light for longer), capped by what the phone allows.
-    // Longest is 125 ms (about 8 frames a second) so the picture stays smooth; the frame averaging makes up the light.
-    val nvLevels = remember(expRange) {
-        listOf(33_000_000L, 50_000_000L, 66_000_000L, 100_000_000L, 125_000_000L)
-            .filter { expRange == null || it <= expRange.upper }.ifEmpty { listOf(expRange?.upper ?: 33_000_000L) }
-    }
+    // Longest is 50 ms (20 frames a second) so movement stays real-time, not slow motion.
+    val nvLevels = remember(expRange) { com.blackout.camera.data.NightTuning.levels(expRange?.upper) }
     // Highest sensor gain the phone allows (done on the sensor, before the picture loses detail).
     val nvIso = isoRange?.upper ?: 0
     // Watches how much light arrives and lengthens or shortens the exposure to match.
@@ -362,13 +373,15 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
             b.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, nvIso)
             b.setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, t)
             b.setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, t)
-            b.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
+            // Fast noise cleaning: the high-quality kind can drop the frame rate.
+            b.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST)
         } else if (nv) {
-            // Let the camera slow down so each frame gathers more light, and clean the noise as well as it can.
-            c2info?.getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
-                ?.minWithOrNull(compareBy({ it.lower }, { it.upper }))
+            // Slowest frame rate the phone offers that still gives at least 20 frames a second.
+            val ranges = c2info?.getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+            (ranges?.filter { it.lower >= 20 }?.minWithOrNull(compareBy({ it.lower }, { it.upper }))
+                ?: ranges?.maxWithOrNull(compareBy({ it.lower }, { it.upper })))
                 ?.let { b.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
-            b.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
+            b.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST)
         }
         runCatching { ctl.setCaptureRequestOptions(b.build()) }
     }
@@ -711,7 +724,7 @@ private fun LastShot(uri: Uri?, video: Boolean, onRedact: (Uri) -> Unit) {
     }
     Box(
         Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).border(2.dp, Color.White, RoundedCornerShape(10.dp)).background(C.Card)
-            .combinedClickable(enabled = uri != null, onClick = { if (uri != null) openShot(context, uri, video) },
+            .combinedClickable(onClick = { if (uri != null) openShot(context, uri, video) else openGallery(context) },
                 onLongClick = { if (uri != null && !video) onRedact(uri) }),
     ) {
         thumb?.let { Image(it.asImageBitmap(), "Open last shot", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
@@ -740,6 +753,15 @@ fun openShot(context: Context, uri: Uri, video: Boolean) {
 }
 
 const val GALLERY_PACKAGE = "com.blackout.gallery"
+
+/** No picture yet: the square still opens your Gallery app (or the phone's gallery). */
+fun openGallery(context: Context) {
+    val ours = context.packageManager.getLaunchIntentForPackage(GALLERY_PACKAGE)
+    val any = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_GALLERY)
+    runCatching { context.startActivity(if (Prefs.openWith == "gallery" && ours != null) ours else any) }.onFailure {
+        android.widget.Toast.makeText(context, "No gallery app found", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
 
 @Composable
 private fun QrCard(context: Context, text: String) {

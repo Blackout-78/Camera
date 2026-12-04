@@ -27,6 +27,7 @@ class VisionProcessor {
     private var acc: FloatArray? = null
     private var bufs = arrayOfNulls<Bitmap>(2)
     private var pixels: IntArray? = null
+    private var frameBytes: ByteArray? = null
     private var flip = 0
     private var lo = 0f
     private var hi = 255f
@@ -53,7 +54,14 @@ class VisionProcessor {
         // Average with earlier frames: the random sensor noise cancels out, the picture stays.
         // Darker scenes average more frames (cleaner, but moving things smear a little).
         val dark = rawMean < 40f
-        val keep = if (fresh) 0f else if (vision == Vision.Thermal) 0.8f else if (dark) 0.75f else 0.6f
+        val keep = if (fresh) 0f else com.blackout.camera.data.NightTuning.keep(vision, dark)
+        // Copy the frame once into a plain array: much faster than reading the camera buffer byte by byte.
+        buf.rewind()
+        val size = buf.remaining()
+        var bytes = frameBytes
+        if (bytes == null || bytes.size < size) { bytes = ByteArray(size); frameBytes = bytes }
+        buf.get(bytes, 0, size)
+        buf.rewind()
         java.util.Arrays.fill(hist, 0)
         var sum = 0L
         var i = 0
@@ -61,8 +69,8 @@ class VisionProcessor {
             var o1 = 2 * y * row
             var o2 = o1 + row
             for (x in 0 until w) {
-                val raw = ((buf.get(o1).toInt() and 0xFF) + (buf.get(o1 + px).toInt() and 0xFF) +
-                    (buf.get(o2).toInt() and 0xFF) + (buf.get(o2 + px).toInt() and 0xFF)) shr 2
+                val raw = ((bytes[o1].toInt() and 0xFF) + (bytes[o1 + px].toInt() and 0xFF) +
+                    (bytes[o2].toInt() and 0xFF) + (bytes[o2 + px].toInt() and 0xFF)) shr 2
                 sum += raw
                 val s = a[i] * keep + raw * (1f - keep)
                 a[i] = s
@@ -169,7 +177,7 @@ class VisionProcessor {
                 lut[x] = when (vision) {
                     Vision.Green -> rgb(t * t * 70, t * 255, t * t * 90 + t * 10)
                     Vision.Thermal -> iron(t)
-                    else -> rgb(t * 228 + 4, t * 236 + 4, t * 246 + 9) // white phosphor: cool blue-white
+                    else -> rgb(t * t * 150 + t * 60 + 4, t * 240 + 6, t * 250 + 5) // white phosphor: cyan-white glow
                 }
             }
         }
