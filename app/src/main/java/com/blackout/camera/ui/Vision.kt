@@ -10,11 +10,11 @@ import kotlin.random.Random
 /**
  * Night tab looks.
  * - Night: the phone's own night mode (when the phone offers it to apps).
- * - White / Green phosphor: night vision. Brightens the dark a lot, averages frames to cut noise,
+ * - White / Green / Cyan phosphor: night vision. Brightens the dark a lot, averages frames to cut noise,
  *   then shows it like a white (P45) or green (P43) phosphor tube.
  * - Thermal style: false color. A phone camera can't see heat, so colors show brightness, not temperature.
  */
-enum class Vision(val label: String) { Night("Night"), White("White"), Green("Green"), Thermal("Thermal") }
+enum class Vision(val label: String) { Night("Night"), White("White"), Green("Green"), Cyan("Cyan"), Thermal("Thermal") }
 
 /** Turns camera frames into night vision. Runs on the camera's worker thread. */
 class VisionProcessor {
@@ -93,7 +93,7 @@ class VisionProcessor {
         val oh = if (rot == 90 || rot == 270) w else h
         var out = pixels
         if (out == null || out.size != n) { out = IntArray(n); pixels = out }
-        val grain = vision == Vision.White || vision == Vision.Green
+        val grain = vision != Vision.Thermal && vision != Vision.Night
         frame++
         val shift = (frame * 977) and 4095
         i = 0
@@ -142,7 +142,7 @@ class VisionProcessor {
             if (hi - lo < 10) hi = (lo + 10).coerceAtMost(255)
             val lut = IntArray(256)
             buildLut(lo.toFloat(), hi.toFloat(), vision, boost, lut)
-            val grain = vision == Vision.White || vision == Vision.Green
+            val grain = vision != Vision.Thermal && vision != Vision.Night
             val rnd = Random(System.nanoTime())
             for (y in 0 until h) {
                 src.getPixels(line, 0, w, 0, y, w, 1)
@@ -177,7 +177,8 @@ class VisionProcessor {
                 lut[x] = when (vision) {
                     Vision.Green -> rgb(t * t * 70, t * 255, t * t * 90 + t * 10)
                     Vision.Thermal -> iron(t)
-                    else -> rgb(t * t * 150 + t * 60 + 4, t * 240 + 6, t * 250 + 5) // white phosphor: cyan-white glow
+                    Vision.Cyan -> rgb(t * t * 150 + t * 60 + 4, t * 240 + 6, t * 250 + 5) // cyan-tinted phosphor glow
+                    else -> rgb(t * 228 + 4, t * 236 + 4, t * 246 + 9) // white phosphor: cool blue-white
                 }
             }
         }

@@ -589,7 +589,7 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
                     Text(
                         when (vision) {
                             Vision.Night -> "Your phone's own night mode"
-                            Vision.White, Vision.Green -> nvInfo(manualOk, nvLevels.getOrNull(nvStep))
+                            Vision.White, Vision.Green, Vision.Cyan -> nvInfo(manualOk, nvLevels.getOrNull(nvStep))
                             Vision.Thermal -> "Thermal style · colors show brightness, not heat. Real heat needs a plug-in thermal camera."
                         },
                         color = C.Sub, fontSize = 11.sp,
