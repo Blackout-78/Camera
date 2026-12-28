@@ -12,7 +12,7 @@ import kotlin.random.Random
  * Night tab looks.
  * - Night: the phone's own night mode (when the phone offers it to apps).
  * - White / Green / Cyan phosphor: night vision. Brightens the dark a lot, averages frames to cut noise,
- *   then shows it like a white (P45) or green (P43) phosphor tube.
+ *   then shows it like a pale cyan "white" (P45) or green (P43) phosphor tube.
  * - Thermal style: false color. A phone camera can't see heat, so colors show brightness, not temperature.
  */
 enum class Vision(val label: String) { Night("Night"), White("White"), Green("Green"), Cyan("Cyan"), Thermal("Thermal") }
@@ -193,7 +193,7 @@ class VisionProcessor {
                     Vision.Green -> rgb(t * t * 70, t * 255, t * t * 90 + t * 10)
                     Vision.Thermal -> iron(t)
                     Vision.Cyan -> rgb(t * t * 150 + t * 60 + 4, t * 240 + 6, t * 250 + 5) // cyan-tinted phosphor glow
-                    else -> rgb(t * 228 + 4, t * 236 + 4, t * 246 + 9) // white phosphor: cool blue-white
+                    else -> rgb(t * 190 + 4, t * 236 + 5, t * 240 + 7) // white phosphor: pale cyan, lighter than Cyan mode
                 }
             }
         }
