@@ -214,6 +214,39 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
 
     if (!Prefs.front && front) front = false
 
+    // Level sight and rangefinder.
+    val gravity = rememberGravity(active)
+    var measure by remember { mutableStateOf<Measure?>(null) }
+    var marks by remember { mutableStateOf<List<Offset>>(emptyList()) }
+    var distance by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(measure, mode, front, zoom) { marks = emptyList(); distance = null }
+    LaunchedEffect(mode, front) { if (mode == Mode.QR || front) measure = null }
+
+    // Lens focal length in screen pixels. The long side of the screen shows the long side of the sensor.
+    fun focalPx(): Float? {
+        val info = camera?.cameraInfo?.let { Camera2CameraInfo.from(it) } ?: return null
+        val focal = info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: return null
+        val sensor = info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE) ?: return null
+        return maxOf(previewView.width, previewView.height) * focal / maxOf(sensor.width, sensor.height) * zoom
+    }
+
+    fun measureTap(at: Offset, how: Measure) {
+        val f = focalPx()
+        if (f == null) { distance = "Can't measure with this camera"; return }
+        val cx = previewView.width / 2f; val cy = previewView.height / 2f
+        if (how == Measure.Ground) {
+            marks = listOf(at)
+            val (gx, gy, gz) = gravity.value
+            distance = com.blackout.camera.data.Aim.groundDistance(gx, gy, gz, at.x - cx, at.y - cy, f, Prefs.eye)
+                ?.let { com.blackout.camera.data.Aim.label(it) } ?: "Tap the ground, below the horizon"
+        } else {
+            marks = if (marks.size == 1) marks + at else listOf(at)
+            distance = if (marks.size < 2) "Now tap the bottom" else
+                com.blackout.camera.data.Aim.sizeDistance(marks[0].x - cx, marks[0].y - cy, at.x - cx, at.y - cy, f, Prefs.target)
+                    ?.let { com.blackout.camera.data.Aim.label(it) } ?: "Marks are too close together"
+        }
+    }
+
     // The camera is open only while this screen is in front: it closes on pause, lock, calls and leaving.
     DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, e ->
@@ -493,6 +526,7 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
             Modifier.fillMaxSize()
                 .pointerInput(camera) {
                     detectTapGestures { off ->
+                        measure?.let { measureTap(off, it); return@detectTapGestures }
                         val cam = camera ?: return@detectTapGestures
                         val pt = previewView.meteringPointFactory.createPoint(off.x, off.y)
                         cam.cameraControl.startFocusAndMetering(FocusMeteringAction.Builder(pt).setAutoCancelDuration(3, TimeUnit.SECONDS).build())
@@ -517,7 +551,14 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
                 drawLine(col, Offset(0f, size.height * k / 3), Offset(size.width, size.height * k / 3), 1.dp.toPx())
             }
         }
-        focusAt?.let { f ->
+        if (mode != Mode.QR && measure == null) LevelSight(gravity)
+        if (measure != null) Canvas(Modifier.fillMaxSize()) {
+            marks.forEach { m ->
+                if (measure == Measure.Ground) drawCircle(Color.White, 9.dp.toPx(), m, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                else drawLine(Color.White, Offset(m.x - 30.dp.toPx(), m.y), Offset(m.x + 30.dp.toPx(), m.y), 2.dp.toPx())
+            }
+        }
+        focusAt?.takeIf { measure == null }?.let { f ->
             val half = with(density) { 36.dp.toPx() }
             Box(Modifier.offset { IntOffset((f.x - half).roundToInt(), (f.y - half).roundToInt()) }.size(72.dp).border(2.dp, Color.White, RoundedCornerShape(12.dp)))
         }
@@ -562,6 +603,25 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(C.Rec))
                     Spacer(Modifier.width(8.dp))
                     Text("%02d:%02d".format(recSeconds / 60, recSeconds % 60), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (recording == null && mode != Mode.QR && !front) {
+                Spacer(Modifier.height(8.dp))
+                val how = measure
+                if (how == null) Chip("Measure distance", false) { measure = Measure.Ground }
+                else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Chip("Tap ground", how == Measure.Ground) { measure = Measure.Ground }
+                        Chip("Mark height", how == Measure.Height) { measure = Measure.Height }
+                        Chip("Close measure", false) { measure = null }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Column(Modifier.padding(horizontal = 20.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        if (how == Measure.Ground) ProSlider("PHONE HEIGHT", "%.1f m".format(Prefs.eye), (Prefs.eye - 0.5f) / 2f) { Prefs.eye = 0.5f + it * 2f }
+                        else ProSlider("TARGET HEIGHT", "%.1f m".format(Prefs.target), (Prefs.target - 0.5f) / 3f) { Prefs.target = 0.5f + it * 3f }
+                        Text(distance ?: if (how == Measure.Ground) "Tap where it touches the ground" else "Tap the top, then the bottom",
+                            color = Color.White, fontSize = if (distance?.startsWith("about") == true) 22.sp else 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
             extNote?.let { Text(it, color = C.Warn, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).background(C.Glass).padding(horizontal = 10.dp, vertical = 4.dp)) }
@@ -805,4 +865,13 @@ private fun QrCard(context: Context, text: String) {
                 }.padding(horizontal = 14.dp, vertical = 8.dp))
         }
     }
+}
+
+private enum class Measure { Ground, Height }
+
+@androidx.compose.runtime.Composable
+private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
+    Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) C.Accent else Color.Black.copy(alpha = 0.55f))
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp))
 }

@@ -17,6 +17,8 @@ object Prefs {
     private val _quality = mutableIntStateOf(95)
     private val _video = mutableStateOf("1080p")
     private val _openWith = mutableStateOf("gallery")
+    private val _eye = mutableStateOf(1.5f)
+    private val _target = mutableStateOf(1.7f)
     private val _iconStyle = mutableStateOf("A")
     private val _iconMain = mutableIntStateOf(0xFF4F9DFF.toInt())
     private val _iconSecond = mutableIntStateOf(0xFFFFFFFF.toInt())
@@ -31,6 +33,8 @@ object Prefs {
         _quality.intValue = sp.getInt("quality", 95)
         _video.value = sp.getString("video", "1080p") ?: "1080p"
         _openWith.value = sp.getString("openWith", "gallery") ?: "gallery"
+        _eye.value = sp.getFloat("eye", 1.5f)
+        _target.value = sp.getFloat("target", 1.7f)
         _iconStyle.value = sp.getString("iconStyle", "A") ?: "A"
         _iconMain.intValue = sp.getInt("iconMain", 0xFF4F9DFF.toInt())
         _iconSecond.intValue = sp.getInt("iconSecond", 0xFFFFFFFF.toInt())
@@ -50,6 +54,9 @@ object Prefs {
     /** What opens when you tap the last shot: "gallery" (our Gallery), "choose" (pick each time) or "phone" (phone's default). */
     var openWith: String get() = _openWith.value; set(v) { _openWith.value = v; sp.edit().putString("openWith", v).apply() }
     var video: String get() = _video.value; set(v) { _video.value = v; sp.edit().putString("video", v).apply() }
+    /** Rangefinder: how high you hold the phone, and how tall the thing you mark is, in meters. */
+    var eye: Float get() = _eye.value; set(v) { _eye.value = v; sp.edit().putFloat("eye", v).apply() }
+    var target: Float get() = _target.value; set(v) { _target.value = v; sp.edit().putFloat("target", v).apply() }
     var iconStyle: String get() = _iconStyle.value; set(v) { _iconStyle.value = v; sp.edit().putString("iconStyle", v).apply() }
     var iconMain: Int get() = _iconMain.intValue; set(v) { _iconMain.intValue = v; sp.edit().putInt("iconMain", v).apply() }
     var iconSecond: Int get() = _iconSecond.intValue; set(v) { _iconSecond.intValue = v; sp.edit().putInt("iconSecond", v).apply() }
