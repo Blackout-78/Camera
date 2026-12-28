@@ -39,12 +39,12 @@ class NightTuningTest {
     }
 
     @Test
-    fun whitePhosphorIsPaleCyan() {
-        fun mid(v: Vision) = IntArray(256).also { VisionProcessor.buildLut(0f, 255f, v, 0f, it) }[128]
-        val white = mid(Vision.White)
-        val r = white shr 16 and 0xFF; val g = white shr 8 and 0xFF; val b = white and 0xFF
-        assertTrue("green $g and blue $b should be above red $r", g - r >= 20 && b - r >= 20)
-        assertTrue("White should stay paler than Cyan mode", r > (mid(Vision.Cyan) shr 16 and 0xFF) + 15)
+    fun whitePhosphorStaysWhite() {
+        val lut = IntArray(256)
+        VisionProcessor.buildLut(0f, 255f, Vision.White, 0f, lut)
+        val mid = lut[128]
+        val r = mid shr 16 and 0xFF; val b = mid and 0xFF
+        assertTrue("white should stay close to neutral (red $r, blue $b)", b - r in 0..20)
     }
 
     private val levels = NightTuning.levels(1_000_000_000L)
@@ -77,5 +77,12 @@ class NightTuningTest {
         val sum = intArrayOf(100, 100)
         NightTuning.blend(sum, first, byteArrayOf(120, 200.toByte()))
         assertTrue(sum[0] == 220 && sum[1] == 200)
+    }
+
+    @Test
+    fun blackHotIsWhiteBackgroundWithBrightThingsBlack() {
+        val lut = IntArray(256)
+        VisionProcessor.buildLut(0f, 255f, Vision.BlackHot, 0f, lut)
+        assertTrue(lut[0] == 0xFFFFFFFF.toInt() && lut[255] == 0xFF000000.toInt())
     }
 }

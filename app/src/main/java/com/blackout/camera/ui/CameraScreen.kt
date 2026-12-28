@@ -484,7 +484,7 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
             Box(Modifier.fillMaxSize().background(Color.Black))
             nvFrame?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
             // Tube edge, like a night vision scope.
-            if (vision != Vision.Thermal) Box(Modifier.fillMaxSize().background(
+            if (vision != Vision.Thermal && vision != Vision.BlackHot) Box(Modifier.fillMaxSize().background(
                 androidx.compose.ui.graphics.Brush.radialGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
         }
 
@@ -591,21 +591,22 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     PanelArrow(true) { nightOpen = false }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Vision.entries.forEach { v ->
+                    Vision.entries.chunked(3).forEach { row -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { v ->
                             val on = v == vision
                             Text(v.label, color = if (on) Color.White else C.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) C.Accent else C.Line)
                                     .clickable { vision = v; nightOpen = false }.padding(vertical = 7.dp))
                         }
-                    }
+                    } }
                     if (nv) ProSlider("BOOST", "${(boost * 100).roundToInt()}%", boost) { boost = it }
                     Text(
                         when (vision) {
                             Vision.Night -> "Your phone's own night mode"
                             Vision.White, Vision.Green, Vision.Cyan -> nvInfo(manualOk, nvShot.timeNs)
                             Vision.Thermal -> "Thermal style · colors show brightness, not heat. Real heat needs a plug-in thermal camera."
+                            Vision.BlackHot -> "Black hot · bright things show black. By brightness, not heat."
                         },
                         color = C.Sub, fontSize = 11.sp,
                     )

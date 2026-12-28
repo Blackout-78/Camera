@@ -12,10 +12,11 @@ import kotlin.random.Random
  * Night tab looks.
  * - Night: the phone's own night mode (when the phone offers it to apps).
  * - White / Green / Cyan phosphor: night vision. Brightens the dark a lot, averages frames to cut noise,
- *   then shows it like a pale cyan "white" (P45) or green (P43) phosphor tube.
+ *   then shows it like a white (P45) or green (P43) phosphor tube.
+ * - Black hot: inverted gray, bright things show black. By brightness, like Thermal.
  * - Thermal style: false color. A phone camera can't see heat, so colors show brightness, not temperature.
  */
-enum class Vision(val label: String) { Night("Night"), White("White"), Green("Green"), Cyan("Cyan"), Thermal("Thermal") }
+enum class Vision(val label: String) { Night("Night"), White("White"), Green("Green"), Cyan("Cyan"), Thermal("Thermal"), BlackHot("Black hot") }
 
 /** Turns camera frames into night vision. Runs on the camera's worker thread. */
 class VisionProcessor {
@@ -94,7 +95,7 @@ class VisionProcessor {
         val oh = if (rot == 90 || rot == 270) w else h
         var out = pixels
         if (out == null || out.size != n) { out = IntArray(n); pixels = out }
-        val grain = vision != Vision.Thermal && vision != Vision.Night
+        val grain = vision != Vision.Thermal && vision != Vision.BlackHot && vision != Vision.Night
         frame++
         val shift = (frame * 977) and 4095
         i = 0
@@ -158,7 +159,7 @@ class VisionProcessor {
             if (hi - lo < 10) hi = (lo + 10).coerceAtMost(255)
             val lut = IntArray(256)
             buildLut(lo.toFloat(), hi.toFloat(), vision, boost, lut)
-            val grain = vision != Vision.Thermal && vision != Vision.Night
+            val grain = vision != Vision.Thermal && vision != Vision.BlackHot && vision != Vision.Night
             val rnd = Random(System.nanoTime())
             for (y in 0 until h) {
                 for (x in 0 until w) {
@@ -185,15 +186,16 @@ class VisionProcessor {
 
         fun buildLut(lo: Float, hi: Float, vision: Vision, boost: Float, lut: IntArray) {
             // More boost = lower gamma = brighter shadows.
-            val gamma = if (vision == Vision.Thermal) 1.1f - boost * 0.5f else 1.0f - boost * 0.6f
+            val gamma = if (vision == Vision.Thermal || vision == Vision.BlackHot) 1.1f - boost * 0.5f else 1.0f - boost * 0.6f
             val span = (hi - lo).coerceAtLeast(1f)
             for (x in 0..255) {
                 val t = ((x - lo) / span).coerceIn(0f, 1f).pow(gamma)
                 lut[x] = when (vision) {
                     Vision.Green -> rgb(t * t * 70, t * 255, t * t * 90 + t * 10)
                     Vision.Thermal -> iron(t)
+                    Vision.BlackHot -> ((1f - t) * 255f).let { rgb(it, it, it) }
                     Vision.Cyan -> rgb(t * t * 150 + t * 60 + 4, t * 240 + 6, t * 250 + 5) // cyan-tinted phosphor glow
-                    else -> rgb(t * 190 + 4, t * 236 + 5, t * 240 + 7) // white phosphor: pale cyan, lighter than Cyan mode
+                    else -> rgb(t * 228 + 4, t * 236 + 4, t * 246 + 9) // white phosphor: cool blue-white
                 }
             }
         }

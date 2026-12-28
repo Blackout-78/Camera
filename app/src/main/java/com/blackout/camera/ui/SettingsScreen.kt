@@ -11,6 +11,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,8 +80,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
             Section("FRONT CAMERA") {
-                Row2("Front camera", if (Prefs.front) "On only while you look at it; closes instantly when you switch, leave or lock" else "Off: removed from this app") {
-                    Toggle(Prefs.front) { Prefs.front = it }
+                Row2(if (Prefs.front) "Front camera: ON" else "Front camera: OFF", if (Prefs.front) "On only while you look at it; closes instantly when you switch, leave or lock" else "Off: removed from this app") {
+                    OffOnSwitch(Prefs.front) { Prefs.front = it }
                 }
                 Row2("Block cameras for all apps", "Opens Android's privacy settings. Turn off Camera access, or use the Quick Settings tile.", divider = false,
                     onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_PRIVACY_SETTINGS)) }.onFailure { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } }) {
@@ -192,6 +194,26 @@ private fun Row2(title: String, sub: String, divider: Boolean = true, onClick: (
         }
         if (divider) HorizontalDivider(color = C.Line)
     }
+}
+
+/** Two sections, OFF and ON. The filled one shows the current state: white for off, navy for on. */
+@Composable
+private fun OffOnSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(8.dp)).background(Color.Black).border(2.dp, Color.White, RoundedCornerShape(8.dp))
+            .toggleable(value = on, role = Role.Switch, onValueChange = onChange).padding(4.dp),
+    ) {
+        Segment("OFF", !on, Color.White, Color.Black)
+        Segment(if (on) "\u2713 ON" else "ON", on, Color(0xFF1C214A), Color.White)
+    }
+}
+
+@Composable
+private fun Segment(label: String, selected: Boolean, fill: Color, ink: Color) {
+    Box(
+        Modifier.size(width = 52.dp, height = 28.dp).clip(RoundedCornerShape(5.dp)).background(if (selected) fill else Color.Black),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = if (selected) ink else Color.White, fontSize = 12.sp) }
 }
 
 @Composable
