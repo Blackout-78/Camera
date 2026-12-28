@@ -55,6 +55,8 @@ import com.blackout.camera.settings.IconShapes
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
+    var learn by remember { mutableStateOf(false) }
+    if (learn) { LearnDistanceScreen { learn = false }; return }
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val locPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
@@ -110,6 +112,9 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Row2("Grid lines", "Shown when the camera opens") { Toggle(Prefs.grid) { Prefs.grid = it } }
                 Row2("Privacy badge", "Shows what new photos leave out, on the viewfinder") { Toggle(Prefs.badge) { Prefs.badge = it } }
                 Row2("Save to", "DCIM/Camera, so Gallery shows them", divider = false) {}
+            }
+            Section("RANGEFINDER") {
+                Row2("Learn distance", "Meters, kilometers (clicks), miles", divider = false, onClick = { learn = true }) { Text("›", color = C.Sub, fontSize = 20.sp) }
             }
             Section("APP ICON") { IconSection() }
             Section("UPDATES") {

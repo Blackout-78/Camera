@@ -45,6 +45,12 @@ object Aim {
         return size / (2 * tan(angle / 2))
     }
 
+    /** The converter on the "Learn distance" page: meters in, feet, yards and miles out. */
+    fun convert(meters: Float): String {
+        fun n(v: Float) = if (v >= 10f) v.roundToInt().toString() else "%.1f".format(java.util.Locale.US, v)
+        return "= ${n(meters * 3.28084f)} ft · ${n(meters * 1.09361f)} yd · ${"%.3f".format(java.util.Locale.US, meters / 1609.344f)} mi"
+    }
+
     fun label(meters: Float): String = when {
         meters >= 1000f -> "about %.1f km".format(java.util.Locale.US, meters / 1000f)
         meters >= 10f -> "about ${meters.roundToInt()} m"

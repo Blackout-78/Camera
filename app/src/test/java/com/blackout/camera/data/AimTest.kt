@@ -31,4 +31,10 @@ class AimTest {
         // A 1.7 m person covering 136 px at focal 2000 is 25 m away.
         assertEquals(25f, Aim.sizeDistance(0f, -68f, 0f, 68f, 2000f, 1.7f)!!, 0.1f)
     }
+
+    @Test
+    fun converterMatchesTheCheatSheet() {
+        assertTrue(Aim.convert(25f) == "= 82 ft · 27 yd · 0.016 mi")
+        assertTrue(Aim.convert(1000f).endsWith("0.621 mi"))
+    }
 }

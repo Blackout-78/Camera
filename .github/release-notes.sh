@@ -37,3 +37,4 @@ printf "\n![Front camera switch](https://raw.githubusercontent.com/%s/main/docs/
 printf "\n![Black hot - Thermal NVG mode](https://raw.githubusercontent.com/%s/main/docs/mockups/black-hot.png)\n" "${GITHUB_REPOSITORY:-Blackout-78/Camera}"
 printf "\n![Level sight](https://raw.githubusercontent.com/%s/main/docs/mockups/level-sight.png)\n" "${GITHUB_REPOSITORY:-Blackout-78/Camera}"
 printf "\n![Rangefinder](https://raw.githubusercontent.com/%s/main/docs/mockups/rangefinder.png)\n" "${GITHUB_REPOSITORY:-Blackout-78/Camera}"
+printf "\n![Learn distance](https://raw.githubusercontent.com/%s/main/docs/mockups/learn-distance.png)\n" "${GITHUB_REPOSITORY:-Blackout-78/Camera}"
