@@ -201,7 +201,7 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
     var awb by remember { mutableIntStateOf(0) }
     var ev by remember { mutableIntStateOf(0) }
     // Night vision
-    var vision by remember { mutableStateOf(Vision.White) }
+    var vision by remember { mutableStateOf(Vision.BlackHot) }
     var nightOpen by remember { mutableStateOf(true) }
     var proOpen by remember { mutableStateOf(true) }
     var boost by remember { mutableFloatStateOf(0.6f) }
@@ -591,7 +591,7 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     PanelArrow(true) { nightOpen = false }
-                    Vision.entries.chunked(3).forEach { row -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(listOf(Vision.BlackHot), Vision.entries - Vision.BlackHot).forEach { row -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         row.forEach { v ->
                             val on = v == vision
                             Text(v.label, color = if (on) Color.White else C.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -604,7 +604,7 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
                     Text(
                         when (vision) {
                             Vision.Night -> "Your phone's own night mode"
-                            Vision.White, Vision.Green, Vision.Cyan -> nvInfo(manualOk, nvShot.timeNs)
+                            Vision.Green, Vision.Cyan -> nvInfo(manualOk, nvShot.timeNs)
                             Vision.Thermal -> "Thermal style · colors show brightness, not heat. Real heat needs a plug-in thermal camera."
                             Vision.BlackHot -> "Black hot · bright things show black. By brightness, not heat."
                         },

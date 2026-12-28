@@ -11,16 +11,16 @@ import kotlin.random.Random
 /**
  * Night tab looks.
  * - Night: the phone's own night mode (when the phone offers it to apps).
- * - White / Green / Cyan phosphor: night vision. Brightens the dark a lot, averages frames to cut noise,
- *   then shows it like a white (P45) or green (P43) phosphor tube.
+ * - Green / Cyan phosphor: night vision. Brightens the dark a lot, averages frames to cut noise,
+ *   then shows it like a green (P43) phosphor tube.
  * - Black hot: inverted gray, bright things show black. By brightness, like Thermal.
  * - Thermal style: false color. A phone camera can't see heat, so colors show brightness, not temperature.
  */
-enum class Vision(val label: String) { Night("Night"), White("White"), Green("Green"), Cyan("Cyan"), Thermal("Thermal"), BlackHot("Black hot") }
+enum class Vision(val label: String) { Night("Night"), BlackHot("Black hot - Thermal NVG"), Green("Green"), Cyan("Cyan"), Thermal("Thermal") }
 
 /** Turns camera frames into night vision. Runs on the camera's worker thread. */
 class VisionProcessor {
-    @Volatile var vision = Vision.White
+    @Volatile var vision = Vision.BlackHot
     /** 0..1 from the Boost slider: higher lifts the shadows more. */
     @Volatile var boost = 0.6f
     /** Average brightness the sensor is getting (0..255), before any boost. Used to lengthen exposure in the dark. */
@@ -195,7 +195,7 @@ class VisionProcessor {
                     Vision.Thermal -> iron(t)
                     Vision.BlackHot -> ((1f - t) * 255f).let { rgb(it, it, it) }
                     Vision.Cyan -> rgb(t * t * 150 + t * 60 + 4, t * 240 + 6, t * 250 + 5) // cyan-tinted phosphor glow
-                    else -> rgb(t * 228 + 4, t * 236 + 4, t * 246 + 9) // white phosphor: cool blue-white
+                    else -> rgb(t * 255, t * 255, t * 255) // Night uses the phone's own mode; plain gray if ever shown
                 }
             }
         }

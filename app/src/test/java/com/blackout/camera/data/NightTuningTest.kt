@@ -38,15 +38,6 @@ class NightTuningTest {
         assertTrue("green $g and blue $b should both be well above red $r", g - r >= 20 && b - r >= 20)
     }
 
-    @Test
-    fun whitePhosphorStaysWhite() {
-        val lut = IntArray(256)
-        VisionProcessor.buildLut(0f, 255f, Vision.White, 0f, lut)
-        val mid = lut[128]
-        val r = mid shr 16 and 0xFF; val b = mid and 0xFF
-        assertTrue("white should stay close to neutral (red $r, blue $b)", b - r in 0..20)
-    }
-
     private val levels = NightTuning.levels(1_000_000_000L)
 
     /** Pretend sensor: brightness rises with gain and time, and clips at 255. */
