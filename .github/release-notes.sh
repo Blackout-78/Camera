@@ -33,3 +33,4 @@ fi
 
 printf "What's new:\n%s\n" "$notes"
 printf "\nMockup:\n![Camera mockup](https://raw.githubusercontent.com/%s/main/docs/mockups/android.png)\n" "${GITHUB_REPOSITORY:-Blackout-78/Camera}"
+printf "\n![Front camera switch](https://raw.githubusercontent.com/%s/main/docs/mockups/front-switch.png)\n" "${GITHUB_REPOSITORY:-Blackout-78/Camera}"
