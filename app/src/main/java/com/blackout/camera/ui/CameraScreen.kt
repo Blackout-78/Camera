@@ -109,6 +109,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -217,6 +219,7 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
     // Level sight and rangefinder.
     val gravity = rememberGravity(active)
     var measure by remember { mutableStateOf<Measure?>(null) }
+    var redLight by remember { mutableStateOf(false) }
     var marks by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var distance by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(measure, mode, front, zoom) { marks = emptyList(); distance = null }
@@ -739,6 +742,49 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
                     }
                 } else Spacer(Modifier.size(48.dp))
             }
+        }
+        // Red light button, right edge. Hidden while something else needs that space.
+        if (recording == null && measure == null && !(mode == Mode.Night && nightOpen) && !(mode == Mode.Pro && proOpen)) {
+            Box(
+                Modifier.align(Alignment.CenterEnd).padding(end = 14.dp).size(48.dp).clip(CircleShape).background(Color(0xFF8B0000))
+                    .clickable(onClickLabel = "Turn on red light") { redLight = true }
+                    .semantics { contentDescription = "Red light" },
+                contentAlignment = Alignment.Center,
+            ) { Box(Modifier.size(16.dp).clip(CircleShape).background(Color(0xFFFF4040))) }
+        }
+        if (redLight) RedLight { redLight = false }
+    }
+}
+
+/** Solid red screen used as a dim flashlight. Sets this window's brightness only, and puts it back on close. */
+@Composable
+private fun RedLight(onClose: () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val window = (view.context as? android.app.Activity)?.window
+    // Kept low on purpose: less glare, and less light for others to see.
+    var level by remember { mutableFloatStateOf(0.2f) }
+    fun brightness(v: Float) { window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = v } } }
+    SideEffect { brightness(0.02f + level * 0.48f) } // never above half screen brightness
+    DisposableEffect(Unit) {
+        val kept = view.keepScreenOn
+        view.keepScreenOn = true
+        onDispose {
+            view.keepScreenOn = kept
+            brightness(android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+        }
+    }
+    androidx.activity.compose.BackHandler(onBack = onClose)
+    // Takes every touch so nothing behind it can be tapped.
+    Box(Modifier.fillMaxSize().background(Color(0xFF990000)).pointerInput(Unit) { detectTapGestures { } }) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(Modifier.clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                ProSlider("BRIGHTNESS", "${(level * 100).roundToInt()}%", level) { level = it }
+            }
+            Text("Turn off red light", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(22.dp)).background(Color(0xFF1C214A)).clickable(onClick = onClose).padding(horizontal = 28.dp, vertical = 14.dp))
         }
     }
 }

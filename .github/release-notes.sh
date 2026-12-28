@@ -38,3 +38,4 @@ printf "\n![Black hot - Thermal NVG mode](https://raw.githubusercontent.com/%s/m
 printf "\n![Level sight](https://raw.githubusercontent.com/%s/main/docs/mockups/level-sight.png)\n" "${GITHUB_REPOSITORY:-Blackout-78/Camera}"
 printf "\n![Rangefinder](https://raw.githubusercontent.com/%s/main/docs/mockups/rangefinder.png)\n" "${GITHUB_REPOSITORY:-Blackout-78/Camera}"
 printf "\n![Learn distance](https://raw.githubusercontent.com/%s/main/docs/mockups/learn-distance.png)\n" "${GITHUB_REPOSITORY:-Blackout-78/Camera}"
+printf "\n![Red light](https://raw.githubusercontent.com/%s/main/docs/mockups/red-light.png)\n" "${GITHUB_REPOSITORY:-Blackout-78/Camera}"
