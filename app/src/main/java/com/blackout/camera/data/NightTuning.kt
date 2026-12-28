@@ -52,7 +52,7 @@ object NightTuning {
 
     /** How much of the earlier frames stays in each new one. Lower = less smear when things move. */
     fun keep(vision: Vision, dark: Boolean): Float = when {
-        vision == Vision.Thermal -> 0.4f
+        vision == Vision.Thermal || vision == Vision.BlackHot -> 0.4f
         dark -> 0.5f
         else -> 0.35f
     }

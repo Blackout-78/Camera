@@ -78,4 +78,11 @@ class NightTuningTest {
         NightTuning.blend(sum, first, byteArrayOf(120, 200.toByte()))
         assertTrue(sum[0] == 220 && sum[1] == 200)
     }
+
+    @Test
+    fun blackHotIsWhiteBackgroundWithBrightThingsBlack() {
+        val lut = IntArray(256)
+        VisionProcessor.buildLut(0f, 255f, Vision.BlackHot, 0f, lut)
+        assertTrue(lut[0] == 0xFFFFFFFF.toInt() && lut[255] == 0xFF000000.toInt())
+    }
 }
