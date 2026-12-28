@@ -46,4 +46,36 @@ class NightTuningTest {
         val r = mid shr 16 and 0xFF; val b = mid and 0xFF
         assertTrue("white should stay close to neutral (red $r, blue $b)", b - r in 0..20)
     }
+
+    private val levels = NightTuning.levels(1_000_000_000L)
+
+    /** Pretend sensor: brightness rises with gain and time, and clips at 255. */
+    private fun settle(scene: Double): Pair<NightTuning.Shot, Float> {
+        var shot = NightTuning.Shot(3200, 40_000_000L)
+        fun mean() = (255.0 * Math.pow(scene * shot.iso * shot.timeNs, 1 / 2.2)).coerceAtMost(255.0).toFloat()
+        repeat(15) { shot = NightTuning.next(shot, mean(), 50, 3200, 20_000L, levels) }
+        return shot to mean()
+    }
+
+    /** Bug: gain was stuck at maximum, so any real light washed the picture out. */
+    @Test
+    fun brightScenesDoNotWashOut() {
+        listOf(1e-10, 1e-9, 1e-8, 1e-7).forEach { scene ->
+            val mean = settle(scene).second
+            assertTrue("scene $scene ended at brightness $mean", mean in 55f..145f)
+        }
+    }
+
+    @Test
+    fun darkSceneUsesFullGainAndLongestStep() {
+        assertTrue(settle(1e-14).first == NightTuning.Shot(3200, levels.last()))
+    }
+
+    @Test
+    fun blendingAveragesNoiseButSkipsMovement() {
+        val first = byteArrayOf(100, 100)
+        val sum = intArrayOf(100, 100)
+        NightTuning.blend(sum, first, byteArrayOf(120, 200.toByte()))
+        assertTrue(sum[0] == 220 && sum[1] == 200)
+    }
 }

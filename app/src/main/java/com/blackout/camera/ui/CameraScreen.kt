@@ -2,6 +2,9 @@
 
 package com.blackout.camera.ui
 
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ClipData
@@ -206,8 +209,8 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
     val vp = remember { VisionProcessor() }
     val nv = mode == Mode.Night && vision != Vision.Night
     SideEffect { vp.vision = vision; vp.boost = boost }
-    // Night vision exposure step: higher = longer exposure per frame.
-    var nvStep by remember { mutableIntStateOf(1) }
+    // Night vision gain and exposure time, adjusted to the light.
+    var nvShot by remember { mutableStateOf(com.blackout.camera.data.NightTuning.Shot(0, 40_000_000L)) }
 
     if (!Prefs.front && front) front = false
 
@@ -296,7 +299,7 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
                         if (bmp != null) { val ib = bmp.asImageBitmap(); main.execute { nvFrame = ib } }
                     }
                     val ic = ImageCapture.Builder()
-                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY) // several are taken in a row
                         .setJpegQuality(100)
                         .build()
                     camera = p.bindToLifecycle(owner, selector, preview, analysis, ic)
@@ -323,7 +326,8 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
 
     // Flash and torch.
     LaunchedEffect(flash, imageCapture, camera, mode, nv) {
-        imageCapture?.flashMode = when (flash) { Flash.On -> ImageCapture.FLASH_MODE_ON; Flash.Auto -> ImageCapture.FLASH_MODE_AUTO; Flash.Off -> ImageCapture.FLASH_MODE_OFF }
+        // Night vision lights with the torch only, so the flash doesn't fire on every blended shot.
+        imageCapture?.flashMode = when (if (nv) Flash.Off else flash) { Flash.On -> ImageCapture.FLASH_MODE_ON; Flash.Auto -> ImageCapture.FLASH_MODE_AUTO; Flash.Off -> ImageCapture.FLASH_MODE_OFF }
         camera?.cameraControl?.enableTorch((mode == Mode.Video || nv) && flash == Flash.On)
     }
 
@@ -341,20 +345,19 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
     // Night vision exposure ladder (each frame gathers light for longer), capped by what the phone allows.
     // Longest is 50 ms (20 frames a second) so movement stays real-time, not slow motion.
     val nvLevels = remember(expRange) { com.blackout.camera.data.NightTuning.levels(expRange?.upper) }
-    // Highest sensor gain the phone allows (done on the sensor, before the picture loses detail).
-    val nvIso = isoRange?.upper ?: 0
-    // Watches how much light arrives and lengthens or shortens the exposure to match.
+    val isoMin = isoRange?.lower ?: 0
+    val isoMax = isoRange?.upper ?: 0
+    val minExp = expRange?.lower ?: 0L
+    // Watches how much light arrives and changes gain and exposure to match. Starts ready for the dark.
     LaunchedEffect(camera, nv) {
-        if (!nv) return@LaunchedEffect
-        nvStep = 1
+        if (!nv || !manualOk) return@LaunchedEffect
+        nvShot = com.blackout.camera.data.NightTuning.Shot(isoMax, 40_000_000L.coerceAtMost(nvLevels.last()))
         while (true) {
-            delay(600)
-            val m = vp.rawMean
-            if (m < 45f && nvStep < nvLevels.lastIndex) nvStep++
-            else if (m > 150f && nvStep > 0) nvStep--
+            delay(300)
+            nvShot = com.blackout.camera.data.NightTuning.next(nvShot, vp.rawMean, isoMin, isoMax, minExp, nvLevels)
         }
     }
-    LaunchedEffect(camera, mode, nv, nvStep, manual, isoValue, expValue, awb) {
+    LaunchedEffect(camera, mode, nv, nvShot, manual, isoValue, expValue, awb) {
         val cam = camera ?: return@LaunchedEffect
         val ctl = runCatching { Camera2CameraControl.from(cam.cameraControl) }.getOrNull() ?: return@LaunchedEffect
         val b = CaptureRequestOptions.Builder()
@@ -366,13 +369,13 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
             }
             b.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, AWB[awb].second)
         }
-        if (nv && manualOk) {
-            // Full manual: highest real sensor gain and a long exposure per frame, like a night vision tube.
-            val t = nvLevels[nvStep.coerceIn(0, nvLevels.lastIndex)]
+        if (nv && manualOk && nvShot.iso > 0) {
+            // Full manual: sensor gain and exposure chosen for the light, like a night vision tube.
+            val t = nvShot.timeNs
             b.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
-            b.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, nvIso)
+            b.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, nvShot.iso)
             b.setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, t)
-            b.setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, t)
+            b.setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(t, nvLevels.first()))
             // Fast noise cleaning: the high-quality kind can drop the frame rate.
             b.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST)
         } else if (nv) {
@@ -395,34 +398,46 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
     LaunchedEffect(focusAt) { if (focusAt != null) { delay(1500); focusAt = null } }
     LaunchedEffect(mode) { qrText = null }
 
-    fun takePhoto() {
-        val ic = imageCapture ?: return
-        busy = true
+    /** One picture from the camera, with the turn needed to make it upright. */
+    suspend fun grab(ic: ImageCapture): Pair<ByteArray, Int> = suspendCancellableCoroutine { cont ->
         ic.takePicture(main, object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
                 val buf = image.planes[0].buffer
                 val bytes = ByteArray(buf.remaining()).also { buf.get(it) }
                 val rotation = image.imageInfo.rotationDegrees
                 image.close()
-                val look = if (nv) vision else null
-                val lift = boost
-                scope.launch {
-                    val saved = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val jpeg = if (look != null) VisionProcessor.photo(bytes, look, lift, Prefs.quality) else bytes
-                            Saver.savePhoto(context, jpeg, rotation, Saver.lastLocation(context))
-                        }
-                    }
-                    busy = false
-                    saved.onSuccess { s ->
-                        lastUri = s.uri; lastVideo = false
-                        status = if (s.findings.isEmpty()) "Saved · checked: no phone info${if (Prefs.location) "" else ", no location"} ✓" to true
-                        else "Saved, but found: ${s.findings.joinToString()}" to false
-                    }.onFailure { status = "Couldn't save the photo: ${it.message}" to false }
+                cont.resume(bytes to rotation)
+            }
+            override fun onError(e: ImageCaptureException) { cont.resumeWithException(e) }
+        })
+    }
+
+    fun takePhoto() {
+        val ic = imageCapture ?: return
+        busy = true
+        val look = if (nv) vision else null
+        val lift = boost
+        scope.launch {
+            val shots = runCatching {
+                if (look == null) listOf(grab(ic))
+                else {
+                    status = "Hold still…" to true
+                    List(com.blackout.camera.data.NightTuning.PHOTO_FRAMES) { grab(ic) }
+                }
+            }.getOrElse { busy = false; status = "Couldn't take the photo: ${it.message}" to false; return@launch }
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val jpeg = if (look != null) VisionProcessor.photo(shots.map { it.first }, look, lift, Prefs.quality) else shots[0].first
+                    Saver.savePhoto(context, jpeg, shots[0].second, Saver.lastLocation(context))
                 }
             }
-            override fun onError(e: ImageCaptureException) { busy = false; status = "Couldn't take the photo: ${e.message}" to false }
-        })
+            busy = false
+            saved.onSuccess { s ->
+                lastUri = s.uri; lastVideo = false
+                status = if (s.findings.isEmpty()) "Saved · checked: no phone info${if (Prefs.location) "" else ", no location"} ✓" to true
+                else "Saved, but found: ${s.findings.joinToString()}" to false
+            }.onFailure { status = "Couldn't save the photo: ${it.message}" to false }
+        }
     }
 
     fun toggleVideo() {
@@ -589,7 +604,7 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
                     Text(
                         when (vision) {
                             Vision.Night -> "Your phone's own night mode"
-                            Vision.White, Vision.Green, Vision.Cyan -> nvInfo(manualOk, nvLevels.getOrNull(nvStep))
+                            Vision.White, Vision.Green, Vision.Cyan -> nvInfo(manualOk, nvShot.timeNs)
                             Vision.Thermal -> "Thermal style · colors show brightness, not heat. Real heat needs a plug-in thermal camera."
                         },
                         color = C.Sub, fontSize = 11.sp,

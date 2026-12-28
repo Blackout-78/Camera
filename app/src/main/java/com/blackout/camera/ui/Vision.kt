@@ -3,6 +3,7 @@ package com.blackout.camera.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.camera.core.ImageProxy
+import com.blackout.camera.data.NightTuning
 import java.io.ByteArrayOutputStream
 import kotlin.math.pow
 import kotlin.random.Random
@@ -119,22 +120,37 @@ class VisionProcessor {
     }
 
     companion object {
-        /** Applies the same look to a full-size photo. Returns JPEG bytes, still sideways like the camera's. */
-        fun photo(jpeg: ByteArray, vision: Vision, boost: Float, quality: Int): ByteArray {
+        /**
+         * Blends several pictures to cut noise, then applies the same look as the live view.
+         * Returns JPEG bytes, still sideways like the camera's.
+         */
+        fun photo(jpegs: List<ByteArray>, vision: Vision, boost: Float, quality: Int): ByteArray {
+            val jpeg = jpegs.first()
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
             var sample = 1
-            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 4096) sample *= 2
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2 // shrinking 2x also cuts noise
             val src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = sample; inMutable = true })
                 ?: return jpeg
             val w = src.width; val h = src.height
             val line = IntArray(w)
-            val hist = IntArray(256)
-            for (y in 0 until h) {
-                src.getPixels(line, 0, w, 0, y, w, 1)
-                for (p in line) hist[luma(p)]++
-            }
             val n = w * h
+            fun lumas(b: Bitmap) = ByteArray(n).also { out ->
+                for (y in 0 until h) {
+                    b.getPixels(line, 0, w, 0, y, w, 1)
+                    for (x in 0 until w) out[y * w + x] = luma(line[x]).toByte()
+                }
+            }
+            val first = lumas(src)
+            val sum = IntArray(n) { first[it].toInt() and 0xFF }
+            var used = 1
+            for (other in jpegs.drop(1)) {
+                val bmp = BitmapFactory.decodeByteArray(other, 0, other.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: continue
+                if (bmp.width == w && bmp.height == h) { NightTuning.blend(sum, first, lumas(bmp)); used++ }
+                bmp.recycle()
+            }
+            val hist = IntArray(256)
+            for (i in 0 until n) { sum[i] /= used; hist[sum[i]]++ }
             var c = 0; var lo = 0
             while (lo < 255 && c + hist[lo] < n / 100) { c += hist[lo]; lo++ }
             c = 0; var hi = 255
@@ -145,9 +161,8 @@ class VisionProcessor {
             val grain = vision != Vision.Thermal && vision != Vision.Night
             val rnd = Random(System.nanoTime())
             for (y in 0 until h) {
-                src.getPixels(line, 0, w, 0, y, w, 1)
                 for (x in 0 until w) {
-                    var v = luma(line[x])
+                    var v = sum[y * w + x]
                     if (grain) v = (v + rnd.nextInt(-4, 5)).coerceIn(0, 255)
                     line[x] = lut[v]
                 }
