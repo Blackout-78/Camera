@@ -220,6 +220,20 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
     val gravity = rememberGravity(active)
     var measure by remember { mutableStateOf<Measure?>(null) }
     var redLight by remember { mutableStateOf(false) }
+    // Last picture, held on screen while the front and back cameras swap, so it doesn't flash black.
+    var held by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var boundFront by remember { mutableStateOf(false) }
+    DisposableEffect(previewView) {
+        var stopped = false // true once the old camera's picture has ended
+        val obs = androidx.lifecycle.Observer<PreviewView.StreamState> {
+            if (it == PreviewView.StreamState.IDLE) stopped = true
+            else if (stopped) { stopped = false; if (!(mode == Mode.Night && vision != Vision.Night)) held = null }
+        }
+        previewView.previewStreamState.observeForever(obs)
+        onDispose { previewView.previewStreamState.removeObserver(obs) }
+    }
+    // Never leave an old picture up: drop it after 3 seconds even if the new camera fails.
+    LaunchedEffect(held) { if (held != null) { delay(3000); held = null } }
     var marks by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var distance by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(measure, mode, front, zoom) { marks = emptyList(); distance = null }
@@ -289,6 +303,9 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
     // Open (or close) the camera whenever what's needed changes.
     LaunchedEffect(provider, if (needExt) extensions else null, mode, nv, front, hdr, active, Prefs.quality, Prefs.video) {
         val p = provider ?: return@LaunchedEffect
+        if (!active) held = null
+        else if (front != boundFront && camera != null) held = nvFrame ?: runCatching { previewView.bitmap?.asImageBitmap() }.getOrNull()
+        boundFront = front
         p.unbindAll()
         camera = null; imageCapture = null; videoCapture = null
         nvFrame = null; vp.reset()
@@ -332,7 +349,7 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
                     analysis.setAnalyzer(worker) { img ->
                         val bmp = runCatching { vp.process(img) }.getOrNull()
                         img.close()
-                        if (bmp != null) { val ib = bmp.asImageBitmap(); main.execute { nvFrame = ib } }
+                        if (bmp != null) { val ib = bmp.asImageBitmap(); main.execute { nvFrame = ib; held = null } }
                     }
                     val ic = ImageCapture.Builder()
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY) // several are taken in a row
@@ -523,6 +540,8 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
             if (vision != Vision.Thermal && vision != Vision.BlackHot) Box(Modifier.fillMaxSize().background(
                 androidx.compose.ui.graphics.Brush.radialGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
         }
+
+        held?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
 
         // Tap to focus, pinch to zoom.
         Box(
