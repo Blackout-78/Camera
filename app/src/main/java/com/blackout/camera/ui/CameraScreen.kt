@@ -374,7 +374,14 @@ fun CameraScreen(onRedact: (Uri) -> Unit = {}, onSettings: () -> Unit) {
                 }
             }
             zoom = 1f
-        }.onFailure { status = "Couldn't open the camera: ${it.message}" to false }
+        }.onFailure {
+            status = if (front) {
+                // Go back to the back camera, and say what the phone lists so the cause can be found.
+                val seen = p.availableCameraInfos.map { c -> c.lensFacing }
+                front = false
+                "Front camera didn't open. Back camera is on. Phone lists front: ${seen.count { f -> f == CameraSelector.LENS_FACING_FRONT }}, back: ${seen.count { f -> f == CameraSelector.LENS_FACING_BACK }}" to false
+            } else "Couldn't open the camera: ${it.message}" to false
+        }
     }
 
     // Flash and torch.
